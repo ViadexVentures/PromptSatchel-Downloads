@@ -1,0 +1,43 @@
+name: Publish PromptSatchel downloads
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-psat
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify both release archives
+        working-directory: packages
+        run: |
+          set -euo pipefail
+          sha256sum psat.zip psat-setup.zip | cmp - SHA256SUMS
+          unzip -tq psat.zip
+          unzip -tq psat-setup.zip
+          unzip -p psat.zip psat/SKILL.md > "$RUNNER_TEMP/skill.md"
+          unzip -p psat-setup.zip psat/SKILL.md | cmp - "$RUNNER_TEMP/skill.md"
+      - name: Publish verified version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release create "$version" --target "$GITHUB_SHA" \
+            --title "PromptSatchel Setup $version" \
+            --notes 'Download **psat-setup.zip** for the installer (Node.js 20+). Extract it, review the instructions and run `node setup.mjs`. For manual skill upload, use **psat.zip**. Verify both downloads with **SHA256SUMS**.' \
+            packages/psat-setup.zip packages/psat.zip packages/SHA256SUMS
